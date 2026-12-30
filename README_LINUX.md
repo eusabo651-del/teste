@@ -20,7 +20,11 @@ No Codespaces, execute:
 python web_panel.py --host 0.0.0.0 --port 8080
 ```
 
-Na aba **Ports**, mantenha a porta `8080` como **Private** e abra o URL encaminhado. O painel mostra status, IP local, inicia/para o proxy, gerencia perfis IPv4 e portas, apresenta logs, reconstrói/verifica o payload e baixa somente o certificado CA público. A chave privada da CA nunca é servida.
+Na aba **Ports**, mantenha a porta `8080` como **Private** e abra o URL encaminhado. O painel mostra status, IP local, inicia/para o proxy, gerencia perfis IPv4 e portas, apresenta logs, permite enviar o arquivo base, reconstrói/verifica o payload, baixa o certificado CA público e gera um perfil `.mobileconfig` para uma rede Wi-Fi.
+
+O perfil `.mobileconfig` inclui o certificado raiz público do mitmproxy e configura proxy manual para o SSID e IPv4 indicados no painel. Inicie o proxy antes de baixar o perfil, informe o IP que o iPhone consegue alcançar (não `0.0.0.0` nem `127.0.0.1`) e o nome exato da rede Wi-Fi. O proxy usa HTTP CONNECT para conexões HTTPS; conforme `run.py`, a inspeção TLS continua limitada aos domínios CDN configurados. Depois da instalação do perfil, habilite a confiança total da CA em **Ajustes → Geral → Sobre → Ajustes de Confiança de Certificados**. A chave privada da CA nunca é servida.
+
+O painel também gera o comando UFW para liberar a porta somente para o IPv4 informado; ele não executa comandos administrativos nem altera o firewall automaticamente.
 
 ## Limite do Codespaces
 

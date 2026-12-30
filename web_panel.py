@@ -5,13 +5,16 @@ import hmac
 import ipaddress
 import json
 import os
+import plistlib
 import secrets
 import signal
 import socket
+import ssl
 import subprocess
 import sys
 import threading
 import time
+import uuid
 from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -22,14 +25,17 @@ PAYLOAD = ROOT / "payload" / "assembly-csharp-patch.gz"
 CERTIFICATE = Path.home() / ".mitmproxy" / "mitmproxy-ca-cert.pem"
 PROFILE_FILE = Path.home() / ".config" / "fakher-assembly-proxy" / "profiles.json"
 MAX_BODY = 2 * 1024 * 1024
+MAX_UPLOAD = 20 * 1024 * 1024
 
 PAGE = r'''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fakher Proxy | Linux</title><style>
 :root{color-scheme:dark;--bg:#090d14;--card:#111a27;--line:#25364b;--text:#dbe7f5;--muted:#90a4bb;--green:#4ade80}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#14243a,var(--bg) 55%);color:var(--text);font:15px system-ui,sans-serif}main{max-width:1000px;margin:36px auto;padding:0 18px}h1{font-size:25px;margin:0}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:20px}header p,.muted{color:var(--muted);font-size:13px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}.card h2{font-size:16px;margin:0 0 14px}.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}label{display:block;color:var(--muted);font-size:12px;margin:10px 0 5px}input,select{width:100%;padding:10px;background:#0a111c;color:var(--text);border:1px solid var(--line);border-radius:8px}button,.button{background:#13364a;color:#a7f3ff;border:1px solid #23617a;border-radius:8px;padding:9px 12px;cursor:pointer;text-decoration:none;font:inherit}button.danger{background:#421f2b;border-color:#713342;color:#fecdd3}.status{font-weight:700}.led{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--muted);margin-right:8px}.led.on{background:var(--green);box-shadow:0 0 12px var(--green)}.wide{grid-column:1/-1}pre{height:240px;overflow:auto;white-space:pre-wrap;word-break:break-word;background:#070b11;padding:12px;border-radius:8px;color:#bed0e5;font-size:12px}.notice{border-color:#6b5324;color:#fde68a}.hidden{display:none!important}.tag{font-size:12px;color:var(--muted)}#login{max-width:420px;margin:12vh auto}.split{display:flex;gap:9px}.split>*{flex:1}@media(max-width:600px){main{margin:18px auto}.split{display:block}}
 </style></head><body><section id="login" class="card"><h1>Acesso ao painel</h1><p class="muted">Informe o token exibido no terminal ao iniciar.</p><label>Token</label><input id="token" type="password" autocomplete="current-password"><div class="actions" style="margin-top:12px"><button onclick="login()">Entrar</button></div><p id="loginError" class="muted"></p></section><main id="app" class="hidden"><header><div><h1>FAKHER ASSEMBLY PROXY</h1><p>Painel de controle Linux · mitmproxy</p></div><button onclick="logout()">Sair</button></header><div class="grid">
 <section class="card"><h2>Status do proxy</h2><p class="status"><span id="led" class="led"></span><span id="proxyStatus">Parado</span></p><div class="tag">IP local: <b id="ip">—</b></div><div class="tag" style="margin-top:6px">Porta: <b id="activePort">—</b></div><div class="actions" style="margin-top:14px"><button onclick="action('/api/start')">Iniciar</button><button class="danger" onclick="action('/api/stop')">Parar</button></div></section>
 <section class="card"><h2>Perfil mitmproxy</h2><label>Perfil</label><select id="profiles" onchange="activateProfile()"></select><div class="split"><div><label>Nome</label><input id="profileName" placeholder="Casa"></div><div><label>IP de escuta</label><input id="profileHost" value="127.0.0.1"></div></div><label>Porta</label><input id="profilePort" type="number" min="1" max="65535" value="7777"><div class="actions" style="margin-top:12px"><button onclick="saveProfile()">Salvar/ativar</button><button class="danger" onclick="deleteProfile()">Excluir</button></div><p class="muted">127.0.0.1 limita ao host. 0.0.0.0 escuta em todas as interfaces; restrinja a porta no firewall.</p></section>
-<section class="card"><h2>Certificado CA</h2><p id="certStatus" class="tag">Verificando…</p><a id="certDownload" class="button hidden" href="/api/certificate">Baixar certificado PEM</a><p class="muted">Só o certificado público é oferecido. Instale uma CA apenas em dispositivos que você controla e para tráfego autorizado.</p></section>
-<section class="card"><h2>Payload e diagnóstico</h2><p id="payloadStatus" class="tag">Verificando…</p><div class="actions"><button onclick="action('/api/rebuild')">Reconstruir</button><button onclick="action('/api/verify')">Verificar</button></div><p class="muted">Ações executadas no host Linux.</p></section>
+<section class="card"><h2>Certificado CA</h2><p id="certStatus" class="tag">Verificando…</p><button id="certDownload" class="hidden" onclick="downloadCertificate()">Baixar certificado PEM</button><p class="muted">O download usa autenticação do painel. Só o certificado público é oferecido. Depois de instalar no iPhone, habilite confiança total em Ajustes → Geral → Sobre → Ajustes de Confiança de Certificados.</p></section>
+<section class="card"><h2>Perfil iPhone (Wi-Fi + proxy)</h2><label>Nome da rede Wi-Fi (SSID)</label><input id="wifiSsid" maxlength="32" placeholder="Nome exato da rede Wi-Fi"><label>IP do proxy alcançável pelo iPhone</label><input id="proxyAddress" inputmode="decimal" placeholder="Ex.: 192.168.1.10"><label>Porta do proxy</label><input id="mobilePort" type="number" min="1" max="65535" value="7777"><div class="actions" style="margin-top:12px"><button onclick="downloadIOSProfile()">Baixar perfil .mobileconfig</button></div><p class="muted">Inclui a CA pública e configura proxy manual para esta rede Wi-Fi. O proxy mitmproxy aceita HTTP e HTTPS (HTTPS via CONNECT); a inspeção TLS continua limitada aos domínios CDN definidos em run.py.</p></section>
+<section class="card"><h2>Arquivo base</h2><label>Assembly-CSharp-patch-BASE.bytes</label><input id="sourceFile" type="file" accept=".bytes,application/octet-stream"><div class="actions" style="margin-top:12px"><button onclick="uploadSource()">Enviar arquivo base</button><button onclick="action('/api/rebuild')">Reconstruir payload</button><button onclick="action('/api/verify')">Verificar</button></div><p id="payloadStatus" class="tag">Verificando…</p><p class="muted">Pare o proxy antes de trocar o arquivo; reconstrua o payload depois.</p></section>
+<section class="card"><h2>Firewall Linux (UFW)</h2><label>IP do dispositivo autorizado</label><input id="clientIp" inputmode="decimal" placeholder="Ex.: 192.168.1.25"><div class="actions" style="margin-top:12px"><button onclick="firewallCommand()">Gerar comando seguro</button></div><pre id="firewallCommand">O painel não altera regras do firewall; revise e execute o comando manualmente.</pre></section>
 <section class="card notice wide"><b>Limite do Codespaces:</b> a porta encaminhada abre o painel no navegador, mas não fornece ao iPhone um endpoint TCP direto para usar como proxy Wi-Fi. Para encaminhar o tráfego do telefone, use um computador Linux na mesma rede ou uma VPS com IP público. Não deixe a porta do proxy aberta para todos.</section>
 <section class="card wide"><h2>Log</h2><pre id="log">Carregando…</pre><div class="actions"><button onclick="refreshLog()">Atualizar</button><button onclick="action('/api/clear-log')">Limpar</button></div></section>
 </div></main><script>
@@ -37,11 +43,17 @@ const $=id=>document.getElementById(id);let auth=sessionStorage.getItem('panelTo
 async function api(path,options={}){options.headers={...(options.headers||{}),'X-Panel-Token':auth};let r=await fetch(path,options),d=await r.json().catch(()=>({error:'Resposta inválida'}));if(!r.ok)throw Error(d.error||`HTTP ${r.status}`);return d}
 async function login(){auth=$('token').value.trim();try{await api('/api/status');sessionStorage.setItem('panelToken',auth);$('login').classList.add('hidden');$('app').classList.remove('hidden');await refreshAll()}catch(e){auth='';$('loginError').textContent=e.message}}
 function logout(){sessionStorage.removeItem('panelToken');location.reload()}async function action(path){try{let d=await api(path,{method:'POST'});if(d.message)alert(d.message);await refreshAll()}catch(e){alert(e.message)}}
-function selected(){return profiles.find(p=>p.name===$('profiles').value)}function activateProfile(){let p=selected();if(p){$('profileName').value=p.name;$('profileHost').value=p.host;$('profilePort').value=p.port}}
+function selected(){return profiles.find(p=>p.name===$('profiles').value)}
 async function loadProfiles(){let d=await api('/api/profiles');profiles=d.profiles;let s=$('profiles');s.innerHTML='';profiles.forEach(p=>{let o=document.createElement('option');o.value=p.name;o.textContent=p.name;s.append(o)});s.value=d.active;activateProfile()}
 async function saveProfile(){try{let d=await api('/api/profiles',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('profileName').value,host:$('profileHost').value,port:Number($('profilePort').value)})});await loadProfiles();$('profiles').value=d.active;activateProfile()}catch(e){alert(e.message)}}
 async function deleteProfile(){try{let p=selected();if(p)await api('/api/profiles?name='+encodeURIComponent(p.name),{method:'DELETE'});await loadProfiles()}catch(e){alert(e.message)}}
 async function refreshLog(){try{let d=await api('/api/log');$('log').textContent=d.lines.join('')||'Sem registros.';$('log').scrollTop=$('log').scrollHeight}catch(e){$('log').textContent=e.message}}
+async function fileDownload(path,filename,method='GET',body=null){let options={method,headers:{'X-Panel-Token':auth}};if(body!==null){options.headers['Content-Type']='application/json';options.body=JSON.stringify(body)}let r=await fetch(path,options);if(!r.ok){let d=await r.json().catch(()=>({error:`HTTP ${r.status}`}));throw Error(d.error||`HTTP ${r.status}`)}let url=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function downloadCertificate(){try{await fileDownload('/api/certificate','mitmproxy-ca-cert.pem')}catch(e){alert(e.message)}}
+async function downloadIOSProfile(){try{await fileDownload('/api/profile/ios.mobileconfig','fakher-proxy.mobileconfig','POST',{ssid:$('wifiSsid').value,proxy_server:$('proxyAddress').value,port:Number($('mobilePort').value)});alert('Perfil baixado. Instale-o no iPhone e habilite a confiança da CA.')}catch(e){alert(e.message)}}
+async function uploadSource(){let f=$('sourceFile').files[0];if(!f){alert('Selecione um arquivo .bytes primeiro.');return}try{let r=await fetch('/api/source',{method:'POST',headers:{'X-Panel-Token':auth,'Content-Type':'application/octet-stream','X-File-Name':f.name},body:f}),d=await r.json().catch(()=>({error:'Resposta inválida'}));if(!r.ok)throw Error(d.error||`HTTP ${r.status}`);alert(d.message);$('sourceFile').value=''}catch(e){alert(e.message)}}
+async function firewallCommand(){try{let d=await api('/api/firewall-command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({client_ip:$('clientIp').value})});$('firewallCommand').textContent=d.command}catch(e){alert(e.message)}}
+function activateProfile(){let p=selected();if(p){$('profileName').value=p.name;$('profileHost').value=p.host;$('profilePort').value=p.port;$('mobilePort').value=p.port}}
 async function refreshAll(){try{let d=await api('/api/status');$('proxyStatus').textContent=d.running?'Em execução':'Parado';$('led').classList.toggle('on',d.running);$('ip').textContent=d.ip;$('activePort').textContent=d.port||'—';$('certStatus').textContent=d.certificate.exists?'Certificado público disponível':'Será criado ao iniciar mitmproxy';$('certDownload').classList.toggle('hidden',!d.certificate.exists);$('payloadStatus').textContent=d.payload?'Payload encontrado':'Payload ausente; reconstrua-o';await loadProfiles();await refreshLog()}catch(e){$('loginError').textContent=e.message}}
 $('token').addEventListener('keydown',e=>{if(e.key==='Enter')login()});if(auth){$('token').value=auth;login()}setInterval(()=>{if(auth&&!$('app').classList.contains('hidden'))refreshAll()},5000);
 </script></body></html>'''
@@ -64,6 +76,59 @@ def validate_profile(raw: object) -> dict[str, object]:
     if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
         raise ValueError("A porta deve estar entre 1 e 65535.")
     return {"name": name.strip(), "host": str(address), "port": port}
+
+
+def build_ios_mobileconfig(ssid: object, proxy_server: object, port: object, certificate_der: bytes) -> bytes:
+    if not isinstance(ssid, str) or not ssid.strip() or len(ssid.encode("utf-8")) > 32:
+        raise ValueError("Informe o SSID exato da rede Wi-Fi (até 32 bytes).")
+    if any(ord(char) < 32 or ord(char) == 127 for char in ssid):
+        raise ValueError("O SSID não pode conter caracteres de controle.")
+    if not isinstance(proxy_server, str):
+        raise ValueError("Informe o IPv4 do proxy que o iPhone consegue alcançar.")
+    try:
+        address = ipaddress.ip_address(proxy_server)
+    except ValueError as exc:
+        raise ValueError("O endereço do proxy deve ser um IPv4 alcançável pelo iPhone.") from exc
+    if address.version != 4 or address.is_unspecified or address.is_loopback or address.is_multicast:
+        raise ValueError("Use o IPv4 alcançável do computador/VPS, não 0.0.0.0 nem 127.0.0.1.")
+    if isinstance(port, bool) or not isinstance(port, int) or not 1 <= port <= 65535:
+        raise ValueError("A porta deve estar entre 1 e 65535.")
+    if not certificate_der:
+        raise ValueError("O certificado CA está vazio.")
+
+    identifier = f"com.fakher.assemblyproxy.{uuid.uuid4()}"
+    ca_payload = {
+        "PayloadType": "com.apple.security.root",
+        "PayloadVersion": 1,
+        "PayloadIdentifier": f"{identifier}.ca",
+        "PayloadUUID": str(uuid.uuid4()).upper(),
+        "PayloadDisplayName": "Fakher mitmproxy CA",
+        "PayloadContent": certificate_der,
+    }
+    wifi_payload = {
+        "PayloadType": "com.apple.wifi.managed",
+        "PayloadVersion": 1,
+        "PayloadIdentifier": f"{identifier}.wifi",
+        "PayloadUUID": str(uuid.uuid4()).upper(),
+        "PayloadDisplayName": f"Proxy Wi-Fi ({ssid.strip()})",
+        "SSID_STR": ssid.strip(),
+        "AutoJoin": True,
+        "ProxyType": "Manual",
+        "ProxyServer": str(address),
+        "ProxyServerPort": port,
+    }
+    configuration = {
+        "PayloadType": "Configuration",
+        "PayloadVersion": 1,
+        "PayloadIdentifier": identifier,
+        "PayloadUUID": str(uuid.uuid4()).upper(),
+        "PayloadDisplayName": "Fakher Proxy Wi-Fi + CA",
+        "PayloadOrganization": "Fakher Assembly Proxy",
+        "PayloadRemovalDisallowed": False,
+        "PayloadScope": "User",
+        "PayloadContent": [ca_payload, wifi_payload],
+    }
+    return plistlib.dumps(configuration, fmt=plistlib.FMT_XML, sort_keys=False)
 
 
 class PanelState:
@@ -182,6 +247,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def send_attachment(self, status: int, filename: str, content_type: str, data: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
+
     def authorized(self) -> bool:
         if hmac.compare_digest(self.headers.get("X-Panel-Token", ""), self.server.token):  # type: ignore[attr-defined]
             return True
@@ -231,13 +305,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as exc:
                 self.send_json(500, {"error": f"Não foi possível ler o certificado: {exc}"})
                 return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/x-pem-file")
-            self.send_header("Content-Disposition", 'attachment; filename="mitmproxy-ca-cert.pem"')
-            self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_attachment(200, "mitmproxy-ca-cert.pem", "application/x-pem-file", data)
         else:
             self.send_json(404, {"error": "Rota não encontrada."})
 
@@ -265,6 +333,56 @@ class Handler(BaseHTTPRequestHandler):
                 if result.returncode:
                     raise ValueError(f"{script} falhou (código {result.returncode}); veja o log.")
                 message = f"{script} concluído com sucesso."
+            elif path == "/api/source":
+                if self.state.running():
+                    raise ValueError("Pare o proxy antes de trocar o arquivo base.")
+                try:
+                    length = int(self.headers.get("Content-Length", "0"))
+                except ValueError as exc:
+                    raise ValueError("Tamanho do upload inválido.") from exc
+                if length < 1 or length > MAX_UPLOAD:
+                    raise ValueError("O arquivo deve ter entre 1 byte e 20 MB.")
+                data = self.rfile.read(length)
+                if len(data) != length:
+                    raise ValueError("Upload incompleto.")
+                target = ROOT / "source" / "Assembly-CSharp-patch-BASE.bytes"
+                temp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
+                try:
+                    temp.write_bytes(data)
+                    os.replace(temp, target)
+                finally:
+                    temp.unlink(missing_ok=True)
+                message = f"Arquivo base atualizado ({len(data)} bytes). Reconstrua o payload antes de iniciar."
+            elif path == "/api/profile/ios.mobileconfig":
+                profile = self.body_json()
+                try:
+                    pem = CERTIFICATE.read_text(encoding="ascii")
+                    der = ssl.PEM_cert_to_DER_cert(pem)
+                except FileNotFoundError as exc:
+                    raise ValueError("Certificado CA ausente. Inicie mitmproxy primeiro.") from exc
+                except (OSError, UnicodeError, ValueError) as exc:
+                    raise ValueError(f"Não foi possível ler o certificado CA: {exc}") from exc
+                content = build_ios_mobileconfig(
+                    profile.get("ssid"), profile.get("proxy_server"), profile.get("port"), der
+                )
+                self.send_attachment(200, "fakher-proxy.mobileconfig", "application/x-apple-aspen-config", content)
+                return
+            elif path == "/api/firewall-command":
+                request = self.body_json()
+                raw_client_ip = request.get("client_ip", "")
+                if not isinstance(raw_client_ip, str):
+                    raise ValueError("Informe o IPv4 do dispositivo autorizado.")
+                try:
+                    client_ip = ipaddress.ip_address(raw_client_ip)
+                except ValueError as exc:
+                    raise ValueError("Informe o IPv4 do dispositivo autorizado.") from exc
+                if client_ip.version != 4 or client_ip.is_unspecified or client_ip.is_loopback or client_ip.is_multicast:
+                    raise ValueError("Informe um IPv4 válido do dispositivo, não um endereço local especial.")
+                with self.state.lock:
+                    active = next(p for p in self.state.profiles if p["name"] == self.state.active)
+                message = f"sudo ufw allow from {client_ip} to any port {active['port']} proto tcp"
+                self.send_json(200, {"command": message})
+                return
             else:
                 self.send_json(404, {"error": "Rota não encontrada."})
                 return
