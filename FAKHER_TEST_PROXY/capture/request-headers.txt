@@ -1,0 +1,75 @@
+=== GET https://core-bs.freefiremobile.com/live/ABHotUpdates/ios/1.132.19/fileinfo
+accept: */*
+accept-encoding: gzip, deflate, br
+x-unity-version: 2018.4.12f1
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://core-bs.freefiremobile.com/live/ABHotUpdates/ios/1.132.19/gameassetbundles/codepatch/assembly-csharp-patch.R3aOChr~2BseAiWGn~2FdHgRfy4XBtk~3D
+accept: */*
+accept-encoding: identity
+x-unity-version: 2018.4.12f1
+range: bytes=0-
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://dl.bs.freefiremobile.com/live/ABHotUpdates/ios/optional/optionalavatarres/832/fileinfo
+accept: */*
+accept-encoding: gzip, deflate, br
+x-unity-version: 2018.4.12f1
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://core-ak.freefiremobile.com/live/ABHotUpdates/ios/1.132.19/fileinfo
+accept: */*
+accept-encoding: gzip, deflate, br
+x-unity-version: 2018.4.12f1
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://core-ak.freefiremobile.com/live/ABHotUpdates/ios/1.132.19/gameassetbundles/codepatch/assembly-csharp-patch.R3aOChr~2BseAiWGn~2FdHgRfy4XBtk~3D
+accept: */*
+accept-encoding: identity
+x-unity-version: 2018.4.12f1
+range: bytes=0-
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://dl.ak.freefiremobile.com/live/ABHotUpdates/ios/optional/optionalavatarres/832/fileinfo
+accept: */*
+accept-encoding: gzip, deflate, br
+x-unity-version: 2018.4.12f1
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://core-ak.freefiremobile.com/live/ABHotUpdates/ios/1.132.19/fileinfo
+accept: */*
+accept-encoding: gzip, deflate, br
+x-unity-version: 2018.4.12f1
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://core-ak.freefiremobile.com/live/ABHotUpdates/ios/1.132.19/gameassetbundles/codepatch/assembly-csharp-patch.R3aOChr~2BseAiWGn~2FdHgRfy4XBtk~3D
+accept: */*
+accept-encoding: identity
+x-unity-version: 2018.4.12f1
+range: bytes=0-
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
+=== GET https://dl.ak.freefiremobile.com/live/ABHotUpdates/ios/optional/optionalavatarres/832/fileinfo
+accept: */*
+accept-encoding: gzip, deflate, br
+x-unity-version: 2018.4.12f1
+user-agent: Free%20Fire/2019121207 CFNetwork/3860.600.12 Darwin/25.5.0
+priority: u=3, i
+accept-language: en-GB,en-US;q=0.9,en;q=0.8
+
