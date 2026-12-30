@@ -1,0 +1,5 @@
+To compile the GUI with Nuitka on Windows:
+python -m pip install nuitka ordered-set zstandard
+python -m nuitka --standalone --enable-plugin=tk-inter --windows-console-mode=disable APP.py
+
+Note: Keep run.py, build_assembly.py, source/, payload/, and dependencies available. Compilation raises the difficulty of reading source but does not guarantee protection against reverse engineering.
